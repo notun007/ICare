@@ -1,0 +1,17 @@
+@ICare_Api_HostAddress = http://localhost:5100
+
+GET {{ICare_Api_HostAddress}}/api/health
+Accept: application/json
+
+###
+GET {{ICare_Api_HostAddress}}/openapi/v1.json
+Accept: application/json
+### Authorization logs — offline preview
+GET {{ICare_Api_HostAddress}}/api/authorization-logs?branchId=0001&userId=nazifa.islam&functionId=0633011&logStatus=U&verificationFlag=1
+Accept: application/json
+
+
+
+### Branch directory
+GET {{ICare_Api_HostAddress}}/api/branches
+Accept: application/json

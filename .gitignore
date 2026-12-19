@@ -1,0 +1,17 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+*.user
+*.suo
+*.pfx
+*.secrets.json
+.env
+.env.*
+!.env.example
+/TestResults/
+/artifacts/
+# Package archives are included in the offline transfer ZIP, not source control.
+/offline/nuget/*.nupkg
+
+/.packages/
