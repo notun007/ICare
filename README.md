@@ -1,5 +1,9 @@
 # iCare API
 
+For coordinated local startup, double-click `Start-ICare.cmd` or run `npm start` in the updated sibling ICare.Web workspace. The launcher starts the API, waits for health, then starts Angular, and cleans up processes it creates on exit. See [development startup](docs/development-startup.md).
+
+Login integration uses POST `/api/auth/login` and `is_security.fsp_sms_user_profile_gk` (User Id input, profile cursor output). Development profile login now opens Home for an active, open matching profile and labels the session as a preview; passwords are not verified in this mode. Production requires the existing application's password verifier, which is still pending. `/api/health` remains anonymous. See [login API and verification status](docs/login.md).
+
 .NET 10 solution `iCare.sln` uses Clean Architecture and Oracle stored procedures. The separate Angular workspace remains at `D:\SEBL\Projects\GitHub\ICare.Web`.
 
 ## Projects and dependency direction

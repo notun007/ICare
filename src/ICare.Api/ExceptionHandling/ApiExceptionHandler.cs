@@ -19,6 +19,13 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
                 title: "Branch list is unavailable.", detail: "Try again later or contact support.").ExecuteAsync(context);
             return true;
         }
+        if (exception is LoginUnavailableException)
+        {
+            await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
+                title: "Login is unavailable.", detail: "Contact your administrator to complete password verification setup.")
+                .ExecuteAsync(context);
+            return true;
+        }
         if (exception is DataAccessException)
         {
             logger.LogWarning("A database operation was unavailable.");
