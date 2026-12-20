@@ -11,7 +11,7 @@
 !.env.example
 /TestResults/
 /artifacts/
-# Package archives are included in the offline transfer ZIP, not source control.
+# Ignore legacy local package artifacts.
 /offline/nuget/*.nupkg
 
 /.packages/

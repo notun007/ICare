@@ -8,7 +8,7 @@ public sealed class SampleAuthorizationLogRepository : IAuthorizationLogReposito
     public Task<AuthorizationLogResult> GetAsync(AuthorizationLogFilter filter, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        IReadOnlyList<AuthorizationLogRow> rows = filter == new AuthorizationLogFilter()
+        IReadOnlyList<AuthorizationLogRow> rows = (filter with { BranchId = filter.BranchId ?? "0001" }) == new AuthorizationLogFilter()
             ? Enumerable.Range(1, 3).Select(index => new AuthorizationLogRow
             {
                 BranchId = "0001", QueueId = $"SAMPLE-{index:000}", FunctionId = "0633011",

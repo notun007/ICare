@@ -2,7 +2,7 @@
 
 For coordinated local startup, double-click `Start-ICare.cmd` or run `npm start` in the updated sibling ICare.Web workspace. The launcher starts the API, waits for health, then starts Angular, and cleans up processes it creates on exit. See [development startup](docs/development-startup.md).
 
-Login integration uses POST `/api/auth/login` and `is_security.fsp_sms_user_profile_gk` (User Id input, profile cursor output). Development profile login now opens Home for an active, open matching profile and labels the session as a preview; passwords are not verified in this mode. Production requires the existing application's password verifier, which is still pending. `/api/health` remains anonymous. See [login API and verification status](docs/login.md).
+Login integration uses POST `/api/auth/login` and `is_security.fsp_sms_user_profile_gk` (User Id input, profile cursor output). The API authenticates to the configured legacy service, decrypts the stored password, and verifies it against the entered password before creating a session. `/api/health` remains anonymous. See [login API and verification configuration](docs/login.md).
 
 .NET 10 solution `iCare.sln` uses Clean Architecture and Oracle stored procedures. The separate Angular workspace remains at `D:\SEBL\Projects\GitHub\ICare.Web`.
 
@@ -81,13 +81,9 @@ Stored procedures were not executed against Oracle. The API development server w
 
 The implemented feature is GET /api/authorization-logs, backed by is_admin.get_is_sms_nft_authorz_log_ibu. The Angular route is /authorization-logs. See [feature configuration, contract and server-transfer steps](docs/authorization-logs.md). Use the explicit sample launch profile for offline preview, and http/https with sample mode false on the database-connected server. Application repository contracts and use cases are implemented for this feature; all Oracle bindings/mappings remain in Infrastructure.
 
-## Offline target machine
+## NuGet package restore
 
-The solution now contains an offline-only NuGet.Config, exact package lock files, and offline/nuget with all 31 current NuGet package archives. Run tools/Build-Offline.ps1 -RunTests to restore/build/test without nuget.org access. See [offline transfer instructions](offline/README.md). The ready-to-copy bundle is artifacts/ICare-Offline-Source.zip after tools/New-OfflineTransfer.ps1 runs. Copy/extract the complete ZIP, not only src. The target needs an installed .NET 10 SDK (tested: 10.0.302); SDK installers and development User Secrets are not included. To add/update dependencies on a connected machine, explicitly run tools/Prepare-Offline.ps1 -RestoreFromOnline and regenerate the ZIP.
-
-## One-click Windows offline build
-
-Double-click Build-Offline.cmd before opening the solution on the offline machine. It builds each layer in dependency order, verifies the three Debug reference assemblies, and runs all offline tests. It stops at the first failed project/restore stage and saves readable logs to artifacts/build-diagnostics. To select Release from a terminal use Build-Offline.cmd Release. No execution-policy changes, database operations or internet package sources are involved.
+`NuGet.Config` uses NuGet.org for standard package restore and the solution retains its package lock files. Run `dotnet restore iCare.sln --locked-mode`, then build or open the solution in Visual Studio. NuGet packages are restored to the normal user-level package cache. On the first run in ICare.Web, run `npm ci` to install the locked Angular dependencies, then `npm start` to launch both applications.
 
 ## Branch ID dropdown
 

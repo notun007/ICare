@@ -6,11 +6,11 @@ In the updated ICare.Web folder, run `npm start`. Alternatively double-click `St
 
 The launcher reads the target from ICare.Web/proxy.conf.json so the API listening URL and Angular proxy stay aligned. It reuses an already healthy ICare.Api, or starts the local API using the http launch profile, builds/restores through the existing project settings, and waits up to two minutes for `/api/health` to return `service=ICare.Api` and `status=Healthy`. Angular starts only after that check passes. If either child process exits, the launcher stops its other child rather than leaving a disconnected frontend running. Ctrl+C stops the processes it created, including the dotnet-run child tree on Windows. An existing healthy API is never stopped by the launcher.
 
-Open http://localhost:4200/login or http://localhost:4200/api-connection. This startup change does not enable password verification or test Oracle/ASMX connectivity.
+Open http://localhost:4200/login or http://localhost:4200/api-connection. Login requires Oracle connectivity and the configured password decryption service. The health check verifies the application process only.
 
 ## Folder layout and prerequisites
 
-Keep ICare and ICare.Web as sibling directories. Both need their updated source. The machine needs the .NET 10 SDK and the Node/npm version supported by ICare.Web/package.json. Angular dependencies must already be installed or supplied through the existing offline process. API restore uses the existing local NuGet feed. No extra npm packages are added.
+Keep ICare and ICare.Web as sibling directories. Both need their updated source. The machine needs the .NET 10 SDK and the Node/npm version supported by ICare.Web/package.json. Run `dotnet restore iCare.sln --locked-mode` in ICare and `npm ci` in ICare.Web on the first setup. NuGet restore uses NuGet.org and npm installs the dependencies from the committed lock file.
 
 For a different layout, set `ICARE_API_PROJECT` to the full ICare.Api.csproj path before `npm start`, or run `Start-ICare.cmd "D:\path\to\ICare.Web"` from the API workspace.
 

@@ -7,7 +7,7 @@ Accept: application/json
 GET {{ICare_Api_HostAddress}}/openapi/v1.json
 Accept: application/json
 ### Authorization logs — offline preview
-GET {{ICare_Api_HostAddress}}/api/authorization-logs?branchId=0001&userId=nazifa.islam&functionId=0633011&logStatus=U&verificationFlag=1
+GET {{ICare_Api_HostAddress}}/api/authorization-logs?functionId=0633011&branchId=0001
 Accept: application/json
 
 

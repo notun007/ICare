@@ -4,22 +4,23 @@
 
 GET /api/authorization-logs
 
-Query parameters (all strings, maximum 128 trimmed characters):
+Select a Function to load the grid. Changing the Function or Home Branch reloads it. Opening the page loads the dropdowns without querying the grid.
 
-| Query parameter | Default | Oracle parameter | Type |
+| Filter | Source | Oracle parameter | Type |
 | --- | --- | --- | --- |
-| branchId | 0001 | pbranch_id | NVARCHAR2 IN |
-| userId | nazifa.islam | puser_id | NVARCHAR2 IN |
-| functionId | 0633011 | pfunction | NVARCHAR2 IN |
-| logStatus | U | plog_status | NVARCHAR2 IN |
-| verificationFlag | 1 | pVERIFICATION_FLAG | NVARCHAR2 IN |
+| branchId | Optional query parameter. Omitted or blank passes NULL. | pbranch_id | NVARCHAR2 IN |
+| userId | `user_id` from the validated ICare JWT | puser_id | NVARCHAR2 IN |
+| functionId | Required query parameter | pfunction | NVARCHAR2 IN |
+| logStatus | Fixed to `U` | plog_status | NVARCHAR2 IN |
+| verificationFlag | Fixed to `1` | pVERIFICATION_FLAG | NVARCHAR2 IN |
 
 The fixed procedure name is `is_admin.get_is_sms_nft_authorz_log_ibu`. Its output is `psms_nft_authorz_log_cursor OUT SYS_REFCURSOR`. No procedure name or SQL is accepted from the client. No database migration/scaffolding is used.
 
 Example request:
 
 ```http
-GET /api/authorization-logs?branchId=0001&userId=nazifa.islam&functionId=0633011&logStatus=U&verificationFlag=1
+GET /api/authorization-logs?functionId=0633011&branchId=0001
+Authorization: Bearer <access_token>
 ```
 
 Response: `{ "items": [...], "totalCount": 3, "isSampleData": false }`. HTTP 200 with an empty items array means no matching records; 400 means invalid inputs; 503 is a sanitized data-access failure. The response is marked no-store. Error responses/logs do not expose Oracle error text, connection strings, parameter values or returned data.
@@ -55,7 +56,7 @@ Start the separate Angular application with npm start, then open http://localhos
 2. Use .NET 10 and a supported Node version. Restore/build the API and run the http or https launch profile, not sample. Ensure AuthorizationLogs:UseSampleData and any AuthorizationLogs__UseSampleData environment override are false.
 3. Have the DBA verify connectivity, the package owner/synonym, execute permission and the exact cursor signature/types. Adjust the fixed procedure name in Infrastructure only if schema qualification is required. No DDL, migrations or test database queries are run during startup.
 4. Run npm ci and npm start in ICare.Web. The local development proxy forwards /api to http://localhost:5100. The browser calls only /api; production hosting must route that prefix to ICare.Api and provide Angular SPA fallback. For deployed output use dotnet publish src/ICare.Api -c Release and npm run build in the separate Angular workspace.
-5. The userId and branchId query fields are procedure filters, not authentication/authorization. Integrate the endpoint with the destination application's authenticated user/branch permissions before exposing real authorization logs. Existing starter authentication has not been invented or bypassed by this feature.
+5. Verify the signed-in user’s Oracle role and function grants for both a selected branch and an omitted branch. The procedure applies those grants using the authenticated user ID.
 6. Open /authorization-logs, load records, verify isSampleData is false, and compare counts/values with the DBA-approved procedure output. Verify nulls, long values and date/time semantics.
 
 No Oracle connection or stored procedure execution was performed on this development machine for this feature. Tests use closed commands, DataTable readers, fake repositories and the explicitly selected sample adapter.

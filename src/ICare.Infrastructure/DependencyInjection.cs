@@ -14,13 +14,10 @@ namespace ICare.Infrastructure;
 
 public static class DependencyInjection
 {
-    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, bool allowSampleData = false,
-        bool allowDevelopmentLogin = false)
+    public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration, bool allowSampleData = false)
     {
-        var profileLookupLogin = configuration.GetValue<bool>("Login:AllowProfileLookupLogin");
-        if (profileLookupLogin && !allowDevelopmentLogin)
-            throw new InvalidOperationException("Profile-only login is allowed only in Development.");
-        services.AddSingleton(new LoginPolicy(profileLookupLogin));
+        services.AddOptions<PasswordDecryptionOptions>()
+            .Bind(configuration.GetSection(PasswordDecryptionOptions.SectionName));
         services.AddOptions<OracleProcedureOptions>()
             .Bind(configuration.GetSection(OracleProcedureOptions.SectionName))
             .Validate(options => options.CommandTimeoutSeconds is >= 1 and <= 300,
@@ -32,7 +29,6 @@ public static class DependencyInjection
         services.AddScoped<OracleProcedureCommandFactory>();
         services.AddScoped<OracleStoredProcedureExecutor>();
         services.AddScoped<IUserLoginRepository, OracleUserLoginRepository>();
-        services.AddScoped<IUserPasswordVerifier, UnconfiguredUserPasswordVerifier>();
         var useSampleData = configuration.GetValue<bool>("AuthorizationLogs:UseSampleData");
         if (useSampleData && !allowSampleData)
             throw new InvalidOperationException("Authorization log sample data is allowed only in Development.");

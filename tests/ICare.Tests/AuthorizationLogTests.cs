@@ -1,4 +1,6 @@
 using System.Data;
+using System.Security.Claims;
+using ICare.Api.Controllers;
 using ICare.Application.AuthorizationLogs;
 using ICare.Application.AuthorizationLogFunctions;
 using ICare.Application.Exceptions;
@@ -9,6 +11,8 @@ using ICare.Infrastructure.Persistence.Oracle;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Oracle.ManagedDataAccess.Client;
 using Oracle.ManagedDataAccess.Types;
 
@@ -82,7 +86,6 @@ public sealed class AuthorizationLogTests
     }
 
     [Theory]
-    [InlineData("", "valid", "valid", "U", "1")]
     [InlineData("0001", " ", "valid", "U", "1")]
     [InlineData("0001", "valid", "", "U", "1")]
     [InlineData("0001", "valid", "valid", "", "1")]
@@ -100,6 +103,7 @@ public sealed class AuthorizationLogTests
     {
         var repository = new RecordingRepository();
         var query = new GetAuthorizationLogs(repository);
+        await Assert.ThrowsAsync<RequestValidationException>(() => query.ExecuteAsync(new(BranchId: new string('b', 129))));
         await Assert.ThrowsAsync<RequestValidationException>(() => query.ExecuteAsync(new(UserId: new string('a', 129))));
         using var cancellation = new CancellationTokenSource();
         var result = await query.ExecuteAsync(new(" 0001 ", " nazifa.islam ", " 0633011 ", " U ", " 1 "), cancellation.Token);
@@ -111,6 +115,30 @@ public sealed class AuthorizationLogTests
         repository.Filter = null;
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => query.ExecuteAsync(new(), cancellation.Token));
         Assert.Null(repository.Filter);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(" ", null)]
+    [InlineData("0002", "0002")]
+    public async Task Grid_uses_authenticated_user_and_fixed_filters(string? inputBranch, string? expectedBranch)
+    {
+        var repository = new RecordingRepository();
+        var context = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(
+                [new Claim("user_id", "signed-in.user"), new Claim("home_branch_id", "0001")], "Bearer"))
+        };
+        context.Request.QueryString = new QueryString("?userId=ignored&logStatus=A&verificationFlag=0");
+        var controller = new AuthorizationLogsController(new GetAuthorizationLogs(repository))
+            { ControllerContext = new ControllerContext { HttpContext = context } };
+
+        Assert.IsType<OkObjectResult>((await controller.Get("0042", inputBranch, default)).Result);
+        var filter = Assert.IsType<AuthorizationLogFilter>(repository.Filter);
+        Assert.Equal(new AuthorizationLogFilter(expectedBranch, "signed-in.user", "0042", "U", "1"), filter);
+        using var command = new OracleCommand();
+        AuthorizationLogProcedure.Bind(command.Parameters, filter);
+        Assert.Equal((object?)expectedBranch ?? DBNull.Value, command.Parameters["pbranch_id"].Value);
     }
 
     [Fact]

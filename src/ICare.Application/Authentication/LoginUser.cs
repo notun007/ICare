@@ -2,7 +2,7 @@ using ICare.Application.Exceptions;
 
 namespace ICare.Application.Authentication;
 
-public sealed class LoginUser(IUserLoginRepository users, IUserPasswordVerifier passwords, LoginPolicy? policy = null)
+public sealed class LoginUser(IUserLoginRepository users, IUserPasswordVerifier passwords, LoginAuthorizationPolicy authorizationPolicy)
 {
     public async Task<SignedInUser?> ExecuteAsync(string? userId, string? password, CancellationToken cancellationToken = default)
     {
@@ -14,19 +14,16 @@ public sealed class LoginUser(IUserLoginRepository users, IUserPasswordVerifier 
             errors["password"] = ["Enter a password of 1–256 characters."];
         if (errors.Count > 0) throw new RequestValidationException(errors);
         cancellationToken.ThrowIfCancellationRequested();
+        if (!authorizationPolicy.IsConfigured) throw new LoginUnavailableException();
         var profile = await users.FindAsync(trimmedUserId!, cancellationToken);
-        if (policy?.AllowProfileLookupLogin == true)
-        {
-            if (profile is null || !profile.IsActive || profile.IsClosed
-                || !string.Equals(profile.UserId, trimmedUserId, StringComparison.Ordinal)) return null;
-            return new SignedInUser(profile.UserId, profile.UserName, profile.HomeBranchId, IsProfilePreview: true);
-        }
-        // Missing verifier fails closed even for an unknown user, without disclosing profile existence.
-        var verified = await passwords.VerifyAsync(profile, password!, cancellationToken);
-        if (!verified || profile is null || !profile.IsActive || profile.IsClosed
-            || !string.Equals(profile.UserId, trimmedUserId, StringComparison.Ordinal)) return null;
+        if (profile is null || !profile.IsActive || profile.IsClosed
+            || !string.Equals(profile.UserId, trimmedUserId, StringComparison.Ordinal)
+            || !authorizationPolicy.AllowsProfile(profile.HomeBranchId, profile.BankStaffFlag)) return null;
+        if (!await passwords.VerifyAsync(profile, password!, cancellationToken)) return null;
         if (profile.RequiresPasswordChange)
             throw new LoginUnavailableException();
-        return new SignedInUser(profile.UserId, profile.UserName, profile.HomeBranchId);
+        return new SignedInUser(profile.UserId, profile.UserName, profile.HomeBranchId,
+            BankStaffFlag: profile.BankStaffFlag, CustomerId: profile.CustomerId,
+            UserAddress: profile.UserAddress, AccountNumber: profile.AccountNumber);
     }
 }

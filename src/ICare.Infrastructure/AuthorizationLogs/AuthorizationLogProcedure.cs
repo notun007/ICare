@@ -14,7 +14,7 @@ public static class AuthorizationLogProcedure
 
     public static void Bind(OracleParameterCollection parameters, AuthorizationLogFilter filter)
     {
-        parameters.Add("pbranch_id", OracleDbType.NVarchar2, 128).Value = filter.BranchId;
+        parameters.Add("pbranch_id", OracleDbType.NVarchar2, 128).Value = (object?)filter.BranchId ?? DBNull.Value;
         parameters.Add("puser_id", OracleDbType.NVarchar2, 128).Value = filter.UserId;
         parameters.Add("pfunction", OracleDbType.NVarchar2, 128).Value = filter.FunctionId;
         parameters.Add("plog_status", OracleDbType.NVarchar2, 128).Value = filter.LogStatus;

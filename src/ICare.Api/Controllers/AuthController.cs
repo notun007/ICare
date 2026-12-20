@@ -1,6 +1,8 @@
 using System.ComponentModel.DataAnnotations;
-using System.Security.Claims;
+using ICare.Api.Authentication;
 using ICare.Application.Authentication;
+using ICare.Application.Branches;
+using ICare.Application.Exceptions;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -11,48 +13,80 @@ namespace ICare.Api.Controllers;
 [ApiController]
 [Route("api/auth")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class AuthController(LoginUser login) : ControllerBase
+public sealed class AuthController(LoginUser login, IBranchDirectory branches, JwtSessionService sessions) : ControllerBase
 {
     [HttpPost("login")]
     [AllowAnonymous]
     [RequestSizeLimit(8192)]
-    [ProducesResponseType<SignedInUser>(StatusCodes.Status200OK)]
+    [ProducesResponseType<AuthenticatedSessionResponse>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable)]
-    public async Task<ActionResult<SignedInUser>> Login(LoginRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<AuthenticatedSessionResponse>> Login(LoginRequest request, CancellationToken cancellationToken)
     {
         if (!IsAppRequest()) return BadRequest();
         var user = await login.ExecuteAsync(request.UserId, request.Password, cancellationToken);
         if (user is null) return Problem(statusCode: StatusCodes.Status401Unauthorized, title: "User Id or password is incorrect.");
-        var claims = new List<Claim>
+        var branchName = await ResolveBranchNameAsync(user.HomeBranchId!, cancellationToken);
+        var previous = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        sessions.Revoke(previous.Principal);
+        var session = sessions.Create(user, branchName);
+        try
         {
-            new(ClaimTypes.NameIdentifier, user.UserId), new(ClaimTypes.Name, user.UserName),
-            new(ClaimTypes.AuthenticationMethod, user.IsProfilePreview ? "profile-preview" : "password"),
-        };
-        if (user.HomeBranchId is not null) claims.Add(new("home_branch_id", user.HomeBranchId));
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
-            new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)),
-            new AuthenticationProperties { IsPersistent = false });
-        return Ok(user);
+            var response = sessions.Issue(session);
+            await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
+                JwtSessionService.CreateCookiePrincipal(session, CookieAuthenticationDefaults.AuthenticationScheme),
+                new AuthenticationProperties { IsPersistent = false, ExpiresUtc = session.ExpiresAtUtc, AllowRefresh = false });
+            return Ok(response);
+        }
+        catch
+        {
+            sessions.Revoke(session);
+            throw;
+        }
     }
 
     [HttpGet("session")]
-    [Authorize]
-    public ActionResult<SignedInUser> Session() => Ok(new SignedInUser(
-        User.FindFirstValue(ClaimTypes.NameIdentifier)!, User.Identity!.Name!, User.FindFirstValue("home_branch_id"),
-        User.HasClaim(ClaimTypes.AuthenticationMethod, "profile-preview")));
+    [Authorize(AuthenticationSchemes = CookieAuthenticationDefaults.AuthenticationScheme)]
+    public ActionResult<AuthenticatedSessionResponse> Session()
+    {
+        var session = sessions.Find(User);
+        return session is null ? Unauthorized() : Ok(sessions.Issue(session));
+    }
 
     [HttpPost("logout")]
     [AllowAnonymous]
     public async Task<IActionResult> Logout()
     {
         if (!IsAppRequest()) return BadRequest();
+        sessions.Revoke(User);
+        var cookie = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        sessions.Revoke(cookie.Principal);
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return NoContent();
     }
 
     // Cross-site HTML forms cannot supply this header. Keep CORS restricted to the intended frontend.
     private bool IsAppRequest() => Request.Headers["X-ICare-Request"] == "1";
+
+    private async Task<string?> ResolveBranchNameAsync(string branchId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await branches.GetAsync(cancellationToken);
+            var name = result.Items.FirstOrDefault(branch => branch.BranchId == branchId)?.BranchName.Trim();
+            if (string.IsNullOrWhiteSpace(name) || name == branchId) return null;
+            if (name.StartsWith(branchId, StringComparison.Ordinal))
+            {
+                var suffix = name[branchId.Length..].TrimStart();
+                if (suffix.StartsWith('-')) return suffix[1..].TrimStart();
+            }
+            return name;
+        }
+        catch (BranchDirectoryUnavailableException)
+        {
+            return null;
+        }
+    }
 }
 
 public sealed class LoginRequest

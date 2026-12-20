@@ -22,7 +22,7 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         if (exception is LoginUnavailableException)
         {
             await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable,
-                title: "Login is unavailable.", detail: "Contact your administrator to complete password verification setup.")
+                title: "Login is unavailable.", detail: "Contact your administrator or try again later.")
                 .ExecuteAsync(context);
             return true;
         }
