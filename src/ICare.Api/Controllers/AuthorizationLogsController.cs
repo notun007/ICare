@@ -17,8 +17,24 @@ public sealed class AuthorizationLogsController(GetAuthorizationLogs query) : Co
         [FromQuery, Required] string functionId, [FromQuery] string? branchId, CancellationToken cancellationToken)
     {
         var userId = User.FindFirst("user_id")?.Value;
-        if (string.IsNullOrWhiteSpace(userId)) return Forbid();
-        return Ok(await query.ExecuteAsync(new(branchId, userId, functionId, LogStatus: "U", VerificationFlag: "1"),
-            cancellationToken));
+        var homeBranchId = User.FindFirst("home_branch_id")?.Value;
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(homeBranchId)) return Forbid();
+
+        var selectedBranch = branchId?.Trim();
+        if (selectedBranch is { Length: > 128 })
+            return ValidationProblem(new ValidationProblemDetails(new Dictionary<string, string[]>
+            {
+                ["branchId"] = ["Use at most 128 characters."]
+            }));
+
+        // Oracle requires the user's home branch to open the cursor. Verification flag 1
+        // returns authorized results across branches, so apply the optional selection afterward.
+        var result = await query.ExecuteAsync(new(homeBranchId, userId, functionId, LogStatus: "U", VerificationFlag: "1"),
+            cancellationToken);
+        if (!string.IsNullOrEmpty(selectedBranch))
+            result = result with { Items = result.Items.Where(row =>
+                string.Equals(row.BranchId?.Trim(), selectedBranch, StringComparison.Ordinal)).ToArray() };
+
+        return Ok(result);
     }
 }

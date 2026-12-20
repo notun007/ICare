@@ -121,9 +121,13 @@ public sealed class AuthorizationLogTests
     [InlineData(null, null)]
     [InlineData(" ", null)]
     [InlineData("0002", "0002")]
-    public async Task Grid_uses_authenticated_user_and_fixed_filters(string? inputBranch, string? expectedBranch)
+    [InlineData(" 0002 ", "0002")]
+    public async Task Grid_passes_authenticated_home_branch_and_filters_the_results_by_selection(string? inputBranch, string? expectedBranch)
     {
-        var repository = new RecordingRepository();
+        var repository = new RecordingRepository
+        {
+            Result = new AuthorizationLogResult([new() { BranchId = "0001" }, new() { BranchId = "0002" }])
+        };
         var context = new DefaultHttpContext
         {
             User = new ClaimsPrincipal(new ClaimsIdentity(
@@ -133,12 +137,33 @@ public sealed class AuthorizationLogTests
         var controller = new AuthorizationLogsController(new GetAuthorizationLogs(repository))
             { ControllerContext = new ControllerContext { HttpContext = context } };
 
-        Assert.IsType<OkObjectResult>((await controller.Get("0042", inputBranch, default)).Result);
+        var response = Assert.IsType<OkObjectResult>((await controller.Get("0042", inputBranch, default)).Result);
+        var result = Assert.IsType<AuthorizationLogResult>(response.Value);
+        if (expectedBranch is null) Assert.Equal(2, result.TotalCount);
+        else Assert.Equal(expectedBranch, Assert.Single(result.Items).BranchId);
         var filter = Assert.IsType<AuthorizationLogFilter>(repository.Filter);
-        Assert.Equal(new AuthorizationLogFilter(expectedBranch, "signed-in.user", "0042", "U", "1"), filter);
+        Assert.Equal(new AuthorizationLogFilter("0001", "signed-in.user", "0042", "U", "1"), filter);
         using var command = new OracleCommand();
         AuthorizationLogProcedure.Bind(command.Parameters, filter);
-        Assert.Equal((object?)expectedBranch ?? DBNull.Value, command.Parameters["pbranch_id"].Value);
+        Assert.Equal("0001", command.Parameters["pbranch_id"].Value);
+    }
+
+    [Fact]
+    public async Task Grid_requires_authenticated_home_branch_even_when_a_branch_is_selected()
+    {
+        var repository = new RecordingRepository();
+        var controller = new AuthorizationLogsController(new GetAuthorizationLogs(repository))
+        {
+            ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity([new Claim("user_id", "signed-in.user")], "Bearer"))
+                }
+            }
+        };
+        Assert.IsType<ForbidResult>((await controller.Get("0042", "0001", default)).Result);
+        Assert.Null(repository.Filter);
     }
 
     [Fact]
@@ -172,12 +197,13 @@ public sealed class AuthorizationLogTests
 
     private sealed class RecordingRepository : IAuthorizationLogRepository
     {
+        public AuthorizationLogResult Result { get; init; } = new([]);
         public AuthorizationLogFilter? Filter { get; set; }
         public CancellationToken Token { get; private set; }
         public Task<AuthorizationLogResult> GetAsync(AuthorizationLogFilter filter, CancellationToken cancellationToken)
         {
             Filter = filter; Token = cancellationToken;
-            return Task.FromResult(new AuthorizationLogResult([]));
+            return Task.FromResult(Result);
         }
     }
 }

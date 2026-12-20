@@ -8,11 +8,13 @@ Select a Function to load the grid. Changing the Function or Home Branch reloads
 
 | Filter | Source | Oracle parameter | Type |
 | --- | --- | --- | --- |
-| branchId | Optional query parameter. Omitted or blank passes NULL. | pbranch_id | NVARCHAR2 IN |
+| Home branch | `home_branch_id` from the validated ICare JWT | pbranch_id | NVARCHAR2 IN |
 | userId | `user_id` from the validated ICare JWT | puser_id | NVARCHAR2 IN |
 | functionId | Required query parameter | pfunction | NVARCHAR2 IN |
 | logStatus | Fixed to `U` | plog_status | NVARCHAR2 IN |
 | verificationFlag | Fixed to `1` | pVERIFICATION_FLAG | NVARCHAR2 IN |
+
+The Oracle procedure requires the authenticated user's home branch to open its result cursor. With verification flag `1`, it can return authorized rows from other branches. The optional `branchId` query parameter filters those rows in the API. Omitting it returns all rows from the procedure.
 
 The fixed procedure name is `is_admin.get_is_sms_nft_authorz_log_ibu`. Its output is `psms_nft_authorz_log_cursor OUT SYS_REFCURSOR`. No procedure name or SQL is accepted from the client. No database migration/scaffolding is used.
 
