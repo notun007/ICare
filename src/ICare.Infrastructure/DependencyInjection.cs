@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<IOracleConnectionFactory>(_ => new OracleConnectionFactory(configuration));
         services.AddScoped<OracleProcedureCommandFactory>();
         services.AddScoped<OracleStoredProcedureExecutor>();
+        services.AddScoped<IOracleProcedureExecutor>(provider => provider.GetRequiredService<OracleStoredProcedureExecutor>());
         services.AddScoped<IUserLoginRepository, OracleUserLoginRepository>();
         var useSampleData = configuration.GetValue<bool>("AuthorizationLogs:UseSampleData");
         if (useSampleData && !allowSampleData)
@@ -36,11 +37,13 @@ public static class DependencyInjection
         {
             services.AddScoped<IAuthorizationLogRepository, SampleAuthorizationLogRepository>();
             services.AddScoped<IAuthorizationLogFunctionRepository, SampleAuthorizationLogFunctionRepository>();
+            services.AddScoped<IAuthorizationLogAuthorizationRepository, SampleAuthorizationLogAuthorizationRepository>();
         }
         else
         {
             services.AddScoped<IAuthorizationLogRepository, OracleAuthorizationLogRepository>();
             services.AddScoped<IAuthorizationLogFunctionRepository, OracleAuthorizationLogFunctionRepository>();
+            services.AddScoped<IAuthorizationLogAuthorizationRepository, OracleAuthorizationLogAuthorizationRepository>();
         }
         services.AddOptions<BranchDirectoryOptions>()
             .Bind(configuration.GetSection(BranchDirectoryOptions.SectionName))

@@ -1,5 +1,6 @@
 using System.Data;
 using System.Security.Claims;
+using System.Text.Json;
 using ICare.Api.Controllers;
 using ICare.Application.AuthorizationLogs;
 using ICare.Application.AuthorizationLogFunctions;
@@ -83,6 +84,34 @@ public sealed class AuthorizationLogTests
         reader.Read();
         var exception = Assert.Throws<DataAccessException>(() => AuthorizationLogProcedure.Map(reader));
         Assert.Null(exception.InnerException);
+    }
+
+    [Theory]
+    [InlineData("User Id: sample22 Account No: 00000012345", "sample22", "00000012345")]
+    [InlineData("User ID: sample.user, Account No: 000012345678", "sample.user", "000012345678")]
+    [InlineData("ACC_NO=000123; USER_ID=sample-user", "sample-user", "000123")]
+    [InlineData("UserId: 'sample@example.test'; A/C No. - 0001-2345", "sample@example.test", "0001-2345")]
+    [InlineData("Account Number: 000001", null, "000001")]
+    [InlineData("User ID: sample.user", "sample.user", null)]
+    [InlineData("Queue 123456; made by sample.user", null, null)]
+    [InlineData("Account No: 123ABC", null, null)]
+    [InlineData(null, null, null)]
+    public async Task Grid_query_extracts_labeled_identifiers_and_preserves_original_remarks(string? remarks, string? userId, string? accountNumber)
+    {
+        var repository = new RecordingRepository
+        {
+            Result = new AuthorizationLogResult([new AuthorizationLogRow { Remarks = remarks }])
+        };
+        var result = await new GetAuthorizationLogs(repository).ExecuteAsync(new());
+        var row = Assert.Single(result.Items);
+        Assert.Equal(userId, row.UserId);
+        Assert.Equal(accountNumber, row.AccountNumber);
+        Assert.Equal(remarks, row.Remarks);
+
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(row, JsonSerializerOptions.Web));
+        Assert.Equal(userId, json.RootElement.GetProperty("userId").GetString());
+        Assert.Equal(accountNumber, json.RootElement.GetProperty("accountNumber").GetString());
+        Assert.Equal(remarks, json.RootElement.GetProperty("remarks").GetString());
     }
 
     [Theory]
@@ -189,10 +218,12 @@ public sealed class AuthorizationLogTests
         using var sampleScope = sample.CreateScope();
         Assert.IsType<SampleAuthorizationLogRepository>(sampleScope.ServiceProvider.GetRequiredService<IAuthorizationLogRepository>());
         Assert.IsType<SampleAuthorizationLogFunctionRepository>(sampleScope.ServiceProvider.GetRequiredService<IAuthorizationLogFunctionRepository>());
+        Assert.IsType<SampleAuthorizationLogAuthorizationRepository>(sampleScope.ServiceProvider.GetRequiredService<IAuthorizationLogAuthorizationRepository>());
         using var real = new ServiceCollection().AddLogging().AddInfrastructure(new ConfigurationBuilder().Build()).BuildServiceProvider();
         using var realScope = real.CreateScope();
         Assert.IsType<OracleAuthorizationLogRepository>(realScope.ServiceProvider.GetRequiredService<IAuthorizationLogRepository>());
         Assert.IsType<OracleAuthorizationLogFunctionRepository>(realScope.ServiceProvider.GetRequiredService<IAuthorizationLogFunctionRepository>());
+        Assert.IsType<OracleAuthorizationLogAuthorizationRepository>(realScope.ServiceProvider.GetRequiredService<IAuthorizationLogAuthorizationRepository>());
     }
 
     private sealed class RecordingRepository : IAuthorizationLogRepository

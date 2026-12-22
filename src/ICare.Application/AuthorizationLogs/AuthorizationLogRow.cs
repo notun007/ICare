@@ -15,6 +15,8 @@ public sealed record AuthorizationLogRow
     public string? NewValue { get; init; }
     public string? ActionStatus { get; init; }
     public string? Remarks { get; init; }
+    public string? UserId { get; init; }
+    public string? AccountNumber { get; init; }
     public string? MakeBy { get; init; }
     public DateTime? MakeDt { get; init; }
     public string? Auth1stBy { get; init; }

@@ -75,6 +75,7 @@ builder.Services.AddHttpClient<AsmxBranchDirectory>()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<GetAuthorizationLogs>();
 builder.Services.AddScoped<GetAuthorizationLogFunctions>();
+builder.Services.AddScoped<AuthorizeAuthorizationLogs>();
 builder.Services.AddInfrastructure(builder.Configuration, allowSampleData: builder.Environment.IsDevelopment());
 builder.Services.AddHttpClient<IUserPasswordVerifier, LegacyPasswordVerifier>(client => client.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })

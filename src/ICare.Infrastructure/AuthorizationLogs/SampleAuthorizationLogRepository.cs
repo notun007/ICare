@@ -16,7 +16,7 @@ public sealed class SampleAuthorizationLogRepository : IAuthorizationLogReposito
                 ColumnName = index == 1 ? "NOTIFICATION_FLAG" : index == 2 ? "DISPLAY_NAME" : "CONTACT_METHOD",
                 DataType = "NVARCHAR2", OldValue = index == 1 ? "N" : index == 2 ? "Sample profile" : "Email",
                 NewValue = index == 1 ? "Y" : index == 2 ? "Updated sample profile" : "SMS",
-                ActionStatus = "M", Remarks = "Fictional preview record", MakeBy = "sample.maker",
+                ActionStatus = "M", Remarks = $"User Id: sample.user{index} Account No: 0000000{index}", MakeBy = "sample.maker",
                 MakeDt = new DateTime(2026, 12, 1, 10, index * 5, 0), Auth1stBy = index == 3 ? "sample.checker" : null,
                 Auth2ndBy = null, Auth1stDt = index == 3 ? new DateTime(2026, 12, 1, 11, 0, 0) : null,
                 Auth2ndDt = null, PrimaryTableFlag = "Y", LogStatus = "U", TargetPath = "/sample/authorization",
