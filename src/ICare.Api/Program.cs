@@ -77,12 +77,18 @@ builder.Services.AddScoped<GetAuthorizationLogs>();
 builder.Services.AddScoped<GetAuthorizationLogFunctions>();
 builder.Services.AddScoped<AuthorizeAuthorizationLogs>();
 builder.Services.AddInfrastructure(builder.Configuration, allowSampleData: builder.Environment.IsDevelopment());
-builder.Services.AddHttpClient<IUserPasswordVerifier, LegacyPasswordVerifier>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+builder.Services.AddHttpClient<LegacyPasswordVerifier>(client => client.Timeout = Timeout.InfiniteTimeSpan)
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
     .RedactLoggedHeaders(["Authorization"]);
+builder.Services.AddTransient<IUserPasswordVerifier>(sp => sp.GetRequiredService<LegacyPasswordVerifier>());
 builder.Services.AddCors(options => options.AddPolicy("AngularDevelopment", policy =>
     policy.WithOrigins("http://localhost:4200", "http://localhost:61419", "http://127.0.0.1:4200")
         .AllowAnyHeader().AllowAnyMethod()));
+
+builder.Services.PostConfigure<ICare.Infrastructure.WelcomeMail.WelcomeMailOptions>(options =>
+    {
+    if (!builder.Environment.IsDevelopment()) options.SamplePassword = null;
+});
 
 var app = builder.Build();
 app.UseExceptionHandler();

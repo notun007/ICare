@@ -30,6 +30,12 @@ public sealed class LegacyPasswordVerifier : IUserPasswordVerifier
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (profile is null || string.IsNullOrWhiteSpace(profile.StoredPassword)) return false;
+        var plain = await DecryptValueAsync(profile.StoredPassword, cancellationToken);
+        return plain is not null && PasswordsMatch(password, plain);
+    }
+
+    internal async Task<string?> DecryptValueAsync(string encryptedValue, CancellationToken cancellationToken)
+    {
         if (!options.TryGetBaseUri(out var baseUri) || string.IsNullOrWhiteSpace(options.ServiceUserId)
             || string.IsNullOrEmpty(options.ServicePassword) || options.TimeoutSeconds is < 1 or > 120)
         {
@@ -42,14 +48,14 @@ public sealed class LegacyPasswordVerifier : IUserPasswordVerifier
         try
         {
             var token = await AuthenticateAsync(baseUri!, timeout.Token);
-            using var response = await DecryptAsync(baseUri!, token, profile.StoredPassword, timeout.Token);
+            using var response = await DecryptAsync(baseUri!, token, encryptedValue, timeout.Token);
             if (response.StatusCode != HttpStatusCode.Unauthorized)
-                return await VerifyResponseAsync(response, password, timeout.Token);
+                return await ReadResponseAsync(response, timeout.Token);
 
             // A fresh token can recover an expired or revoked service token once.
             token = await AuthenticateAsync(baseUri!, timeout.Token);
-            using var retry = await DecryptAsync(baseUri!, token, profile.StoredPassword, timeout.Token);
-            return await VerifyResponseAsync(retry, password, timeout.Token);
+            using var retry = await DecryptAsync(baseUri!, token, encryptedValue, timeout.Token);
+            return await ReadResponseAsync(retry, timeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -88,13 +94,13 @@ public sealed class LegacyPasswordVerifier : IUserPasswordVerifier
         return await client.SendAsync(request, cancellationToken);
     }
 
-    private static async Task<bool> VerifyResponseAsync(HttpResponseMessage response, string password,
+    private static async Task<string?> ReadResponseAsync(HttpResponseMessage response,
         CancellationToken cancellationToken)
     {
-        if (response.StatusCode == HttpStatusCode.BadRequest) return false;
+        if (response.StatusCode == HttpStatusCode.BadRequest) return null;
         response.EnsureSuccessStatusCode();
         var result = await response.Content.ReadFromJsonAsync<DecryptResponse>(cancellationToken: cancellationToken);
-        return result?.PlainText is not null && PasswordsMatch(password, result.PlainText);
+        return result?.PlainText;
     }
 
     private static bool PasswordsMatch(string enteredPassword, string decryptedPassword)

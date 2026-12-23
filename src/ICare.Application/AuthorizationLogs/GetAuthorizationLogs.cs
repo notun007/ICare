@@ -11,7 +11,7 @@ public sealed class GetAuthorizationLogs(IAuthorizationLogRepository repository)
         var items = result.Items.Select(row => row with
         {
             UserId = AuthorizationLogRemarks.ExtractUserId(row.Remarks),
-            AccountNumber = AuthorizationLogRemarks.ExtractAccountNumber(row.Remarks)
+            AccountNumber = AuthorizationLogRemarks.ExtractAccountNumber(row.Remarks) ?? row.Recipient?.Account
         }).ToArray();
 
         return result with { Items = items };

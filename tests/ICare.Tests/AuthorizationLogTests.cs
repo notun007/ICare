@@ -47,8 +47,10 @@ public sealed class AuthorizationLogTests
         Assert.Equal(ParameterDirection.Output, cursor.Direction);
     }
 
-    [Fact]
-    public void Cursor_mapping_covers_all_23_columns_and_preserves_null_dates_and_large_identifiers()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cursor_mapping_covers_all_23_columns_and_preserves_null_dates_and_large_identifiers(bool includeRecipient)
     {
         var date = new DateTime(2026, 12, 1, 12, 34, 56, DateTimeKind.Unspecified);
         using var table = new DataTable();
@@ -60,9 +62,25 @@ public sealed class AuthorizationLogTests
         table.Rows.Add("0001", new OracleDecimal("12345678901234567890123456789012345678"), "0633011", "TEST_TABLE", "TEST_ROW",
             "TEST_COLUMN", "NVARCHAR2", DBNull.Value, "বাংলা <script>not executable</script>", "M", "Test remark", "maker",
             date, "checker", DBNull.Value, date, DBNull.Value, "Y", "U", "/test/path", "Test function", 12m, "01");
+        if (includeRecipient)
+        {
+            foreach (var name in new[] { "PROFILE_USER_ID", "ACC_NO", "EMAIL_ADDRESS", "IS_USER_CREATION_EMAIL_SENT" })
+                table.Columns.Add(name, typeof(object));
+            table.Rows[0]["PROFILE_USER_ID"] = "test13";
+            table.Rows[0]["ACC_NO"] = "00123456789";
+            table.Rows[0]["EMAIL_ADDRESS"] = "private-ciphertext";
+            table.Rows[0]["IS_USER_CREATION_EMAIL_SENT"] = 0;
+        }
         using var reader = table.CreateDataReader();
         Assert.True(reader.Read());
         var result = AuthorizationLogProcedure.Map(reader);
+        if (includeRecipient)
+        {
+            Assert.Equal("private-ciphertext", result.Recipient!.EncryptedEmail);
+            Assert.False(result.Recipient.AlreadySent);
+            Assert.DoesNotContain("private-ciphertext", System.Text.Json.JsonSerializer.Serialize(result));
+            result = result with { Recipient = null };
+        }
         Assert.Equal(new AuthorizationLogRow
         {
             BranchId = "0001", QueueId = "12345678901234567890123456789012345678", FunctionId = "0633011",

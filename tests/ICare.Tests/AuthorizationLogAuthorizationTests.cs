@@ -118,15 +118,17 @@ public sealed class AuthorizationLogAuthorizationTests
     }
 
     [Fact]
-    public async Task Function_0633011_grants_only_after_verification_and_continues_after_failures()
+    public async Task Function_0633011_checks_each_decision_and_sends_before_grant()
     {
         var executor = new DecisionExecutor();
         var pending = Enumerable.Range(1, 11).Select(i => Command("0633011") with { QueueId = $"QUEUE-{i}" }).ToArray();
-        var service = UseCase(new OracleAuthorizationLogAuthorizationRepository(executor), pending);
+        var service = new AuthorizeAuthorizationLogs(new OracleAuthorizationLogAuthorizationRepository(executor),
+            new GetAuthorizationLogs(new PendingLogRepository(pending)), executor.Mail);
         var result = await service.ExecuteAsync(new("0633011", pending.Select(row =>
             new AuthorizationLogAuthorizationRecord(row.BranchId, row.QueueId, row.UserId)).ToArray()),
             "signed-in.authorizer", "0001");
-
+        Assert.Equal(new[] { "QUEUE-4", "QUEUE-5", "QUEUE-6", "QUEUE-7", "QUEUE-11" }, executor.Mail.Queues);
+        Assert.Equal("Accepted", result.Results[5].EmailStatus);
         Assert.Equal(pending.Select(row => row.QueueId), result.Results.Select(row => row.QueueId));
         Assert.Equal(new[] { false, false, false, false, false, false, true, false, false, false, true }, result.Results.Select(row => row.Success));
         Assert.Equal(5, executor.GrantIds.Count);
@@ -146,6 +148,7 @@ public sealed class AuthorizationLogAuthorizationTests
 
     private sealed class DecisionExecutor : IOracleProcedureExecutor
     {
+        public RecordingMail Mail { get; } = new();
         public HashSet<Guid> GrantIds { get; } = [];
         public List<int> Checks { get; } = [];
         private int row;
@@ -185,6 +188,7 @@ public sealed class AuthorizationLogAuthorizationTests
             else
             {
                 Assert.Equal(row, Checks.Last());
+                Assert.Equal($"QUEUE-{row}", Mail.Queues.Last());
                 Assert.True(row is 4 or 5 or 6 or 7 or 11);
                 Assert.Equal("IS_SECURITY.fsp_sms_grant_roles_auto_auth_i", procedureName);
                 AssertParameter(oracle, "psecu_admin_id1", OracleDbType.NVarchar2, "signed-in.authorizer");
@@ -226,7 +230,7 @@ public sealed class AuthorizationLogAuthorizationTests
         params AuthorizationLogAuthorizationCommand[] pending) => new(repository,
             new GetAuthorizationLogs(new PendingLogRepository(pending)));
 
-    private static void AssertParameter(OracleCommand command, string name, OracleDbType type, string value)
+    private static void AssertParameter(OracleCommand command, string name, OracleDbType type, object value)
     {
         var parameter = command.Parameters[name];
         Assert.Equal(type, parameter.OracleDbType);
@@ -234,9 +238,105 @@ public sealed class AuthorizationLogAuthorizationTests
         Assert.Equal(value, parameter.Value);
     }
 
+    [Theory]
+    [InlineData("0633011", 2)]
+    [InlineData("0633010", 0)]
+    public async Task Failed_middle_row_skips_its_email_and_processing_continues(
+        string function, int expected)
+    {
+        var mail = new RecordingMail();
+        var tokens = new RecordingTokens();
+        var rows = Enumerable.Range(1, 3).Select(i => Command(function) with { QueueId = $"QUEUE-{i}" }).ToArray();
+        var service = new AuthorizeAuthorizationLogs(new RecordingAuthorizationRepository(),
+            new GetAuthorizationLogs(new PendingLogRepository(rows)), mail, tokenRegistration: tokens);
+        var result = await service.ExecuteAsync(new(function, rows.Select(c =>
+            new AuthorizationLogAuthorizationRecord(c.BranchId, c.QueueId, c.UserId)).ToArray()),
+            "signed-in.authorizer", "0001");
+        Assert.Equal(expected, mail.Queues.Count);
+        Assert.Equal(mail.Queues, tokens.Queues);
+        Assert.Null(result.Results[1].TokenStatus);
+        if (expected > 0)
+        {
+            Assert.Equal("Registration failed", result.Results[0].TokenStatus);
+            Assert.True(result.Results[0].Success);
+            Assert.Equal("Registered", result.Results[2].TokenStatus);
+        }
+        Assert.Equal(3, result.Total);
+        Assert.Equal(2, result.Succeeded);
+        Assert.Equal(1, result.Failed);
+        Assert.Null(result.Results[1].EmailStatus);
+        if (expected > 0)
+        {
+            Assert.Equal(new[] { "QUEUE-1", "QUEUE-3" }, mail.Queues);
+            Assert.Equal("DeliveryUnconfirmed", result.Results[0].EmailStatus);
+            Assert.Equal("Accepted", result.Results[2].EmailStatus);
+        }
+    }
+
+    [Fact]
+    public async Task Preview_requires_a_matching_pending_row_and_never_authorizes()
+    {
+        var repository = new RecordingAuthorizationRepository();
+        var service = UseCase(repository, Command("0633011"));
+        var request = new AuthorizationLogAuthorizationRequest("0633011", [new("0001", "QUEUE-1", "target.user")]);
+        var result = await service.PreviewAsync(request, "checker", "0001", default);
+        Assert.Equal("QUEUE-1", Assert.Single(result).QueueId);
+        await Assert.ThrowsAsync<RequestValidationException>(() => service.PreviewAsync(
+            request with { Records = [new("0001", "QUEUE-1", "different")] }, "checker", "0001", default));
+        Assert.Empty(repository.Commands);
+    }
+
+    [Fact]
+    public void Token_registration_preserves_identifiers_and_checks_the_numeric_result()
+    {
+        using var cmd = new OracleCommand();
+        OracleTokenRegistration.Bind(cmd.Parameters, "selected.user", "0000012345", null, "01234567890", "user@example.invalid");
+        Assert.Equal(8, cmd.Parameters.Count);
+        AssertParameter(cmd, "puser_id", OracleDbType.NVarchar2, "selected.user");
+        AssertParameter(cmd, "pcust_id", OracleDbType.NVarchar2, "0000012345");
+        AssertParameter(cmd, "pgroup_id", OracleDbType.NVarchar2, DBNull.Value);
+        AssertParameter(cmd, "pcell_no", OracleDbType.NVarchar2, "01234567890");
+        AssertParameter(cmd, "pemail_id", OracleDbType.NVarchar2, "user@example.invalid");
+        AssertParameter(cmd, "psec_cell_no", OracleDbType.NVarchar2, DBNull.Value);
+        Assert.Equal(OracleDbType.Date, cmd.Parameters["preg_dt"].OracleDbType);
+        Assert.Equal(ParameterDirection.Output, cmd.Parameters["out_result"].Direction);
+        Assert.True(OracleTokenRegistration.IsRegistered(new Oracle.ManagedDataAccess.Types.OracleDecimal(1)));
+        Assert.False(OracleTokenRegistration.IsRegistered(0));
+        Assert.False(OracleTokenRegistration.IsRegistered(DBNull.Value));
+    }
+
+    private sealed class RecordingTokens : ITokenRegistration
+    {
+        public List<string> Queues { get; } = [];
+        public Task<string> RegisterAsync(AuthorizationLogAuthorizationCommand command, AuthorizationLogRow row,
+            CancellationToken cancellationToken)
+        {
+            Assert.Equal(command.QueueId, row.QueueId);
+            Queues.Add(command.QueueId);
+            return Task.FromResult(Queues.Count == 1 ? "Registration failed" : "Registered");
+        }
+    }
+
+    private sealed class RecordingMail : IWelcomeMail
+    {
+        public List<string> Queues { get; } = [];
+        public Task<string> SendAsync(AuthorizationLogAuthorizationCommand command, AuthorizationLogRow row,
+            CancellationToken cancellationToken)
+        {
+            Assert.Equal("00123456789", row.AccountNumber);
+            Assert.Equal(command.QueueId, row.QueueId);
+            Queues.Add(command.QueueId);
+            return Task.FromResult(Queues.Count == 1 ? "DeliveryUnconfirmed" : "Accepted");
+        }
+    }
+
     private sealed class RecordingAuthorizationRepository : IAuthorizationLogAuthorizationRepository
     {
         public List<AuthorizationLogAuthorizationCommand> Commands { get; } = [];
+
+        public Task<AuthorizationLogAuthorizationOutcome> GrantAsync(
+            AuthorizationLogAuthorizationCommand command, CancellationToken cancellationToken) =>
+            Task.FromResult(new AuthorizationLogAuthorizationOutcome(command.QueueId, true, "Granted"));
 
         public Task<AuthorizationLogAuthorizationOutcome> AuthorizeAsync(
             AuthorizationLogAuthorizationCommand command, CancellationToken cancellationToken)
@@ -260,7 +360,7 @@ public sealed class AuthorizationLogAuthorizationTests
                 BranchId = command.BranchId,
                 QueueId = command.QueueId,
                 FunctionId = command.FunctionId,
-                Remarks = $"User Id: {command.UserId}"
+                Remarks = $"User Id: {command.UserId} Account No: 00123456789"
             }).ToArray();
             return Task.FromResult(new AuthorizationLogResult(rows));
         }

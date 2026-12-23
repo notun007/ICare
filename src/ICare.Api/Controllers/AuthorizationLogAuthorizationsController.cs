@@ -7,6 +7,17 @@ namespace ICare.Api.Controllers;
 [Route("api/authorization-logs/authorize")]
 public sealed class AuthorizationLogAuthorizationsController(AuthorizeAuthorizationLogs authorization) : ControllerBase
 {
+    [HttpPost("email-preview")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<IReadOnlyList<EmailPreview>>> Preview(
+        [FromBody] AuthorizationLogAuthorizationRequest request, CancellationToken cancellationToken)
+    {
+        var user = User.FindFirst("user_id")?.Value;
+        var branch = User.FindFirst("home_branch_id")?.Value;
+        if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(branch)) return Forbid();
+        return Ok(await authorization.PreviewAsync(request, user, branch, cancellationToken));
+    }
+
     [HttpPost]
     [ProducesResponseType<AuthorizationLogAuthorizationResult>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest)]

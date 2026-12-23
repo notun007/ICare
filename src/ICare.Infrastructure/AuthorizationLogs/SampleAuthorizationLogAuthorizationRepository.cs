@@ -4,6 +4,10 @@ namespace ICare.Infrastructure.AuthorizationLogs;
 
 public sealed class SampleAuthorizationLogAuthorizationRepository : IAuthorizationLogAuthorizationRepository
 {
+    public Task<AuthorizationLogAuthorizationOutcome> GrantAsync(
+        AuthorizationLogAuthorizationCommand command, CancellationToken cancellationToken) =>
+        AuthorizeAsync(command, cancellationToken);
+
     public Task<AuthorizationLogAuthorizationOutcome> AuthorizeAsync(
         AuthorizationLogAuthorizationCommand command, CancellationToken cancellationToken)
     {

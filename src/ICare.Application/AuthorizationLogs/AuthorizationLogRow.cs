@@ -16,6 +16,8 @@ public sealed record AuthorizationLogRow
     public string? ActionStatus { get; init; }
     public string? Remarks { get; init; }
     public string? UserId { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ActivationRecipient? Recipient { get; init; }
     public string? AccountNumber { get; init; }
     public string? MakeBy { get; init; }
     public DateTime? MakeDt { get; init; }
@@ -29,4 +31,14 @@ public sealed record AuthorizationLogRow
     public string? FunctionNm { get; init; }
     public string? MenuId { get; init; }
     public string? AppMethodId { get; init; }
+}
+
+// Server-only data from the authenticated pending-grid query.
+public sealed class ActivationRecipient(string userId, string account, string encryptedEmail, bool alreadySent)
+{
+    public string UserId { get; } = userId;
+    public string Account { get; } = account;
+    public string EncryptedEmail { get; } = encryptedEmail;
+    public string? HomeBranchId { get; init; }
+    public bool AlreadySent { get; } = alreadySent;
 }

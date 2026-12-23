@@ -28,6 +28,7 @@ public static class AuthorizationLogProcedure
         {
             return new AuthorizationLogRow
             {
+                Recipient = ReadRecipient(row),
                 BranchId = Text(row, "BRANCH_ID"), QueueId = Text(row, "QUEUE_ID"),
                 FunctionId = Text(row, "FUNCTION_ID"), TableName = Text(row, "TABLE_NAME"),
                 TableRowid = Text(row, "TABLE_ROWID"), ColumnName = Text(row, "COLUMN_NAME"),
@@ -45,6 +46,21 @@ public static class AuthorizationLogProcedure
         {
             throw new DataAccessException("The authorization log result does not match the expected cursor contract.");
         }
+    }
+
+    private static ActivationRecipient? ReadRecipient(DbDataReader row)
+    {
+        // The previous 23-column cursor can still load the grid during deployment.
+        if (row.FieldCount < 27 || Text(row, "FUNCTION_ID") != "0633011") return null;
+        var columns = Enumerable.Range(0, row.FieldCount).Select(row.GetName).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!columns.IsSupersetOf(["PROFILE_USER_ID", "ACC_NO", "EMAIL_ADDRESS", "IS_USER_CREATION_EMAIL_SENT"]))
+            return null;
+        var email = Text(row, "EMAIL_ADDRESS");
+        var account = Text(row, "ACC_NO")?.Trim();
+        var user = Text(row, "PROFILE_USER_ID")?.Trim();
+        if (string.IsNullOrWhiteSpace(email) || string.IsNullOrEmpty(account) || string.IsNullOrEmpty(user))
+            return null;
+        return new(user, account, email, Text(row, "IS_USER_CREATION_EMAIL_SENT") is not (null or "0"));
     }
 
     private static string? Text(DbDataReader row, string name)

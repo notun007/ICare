@@ -1,3 +1,4 @@
+using ICare.Infrastructure.WelcomeMail;
 using ICare.Application.Branches;
 using ICare.Infrastructure.Branches;
 using ICare.Application.AuthorizationLogs;
@@ -41,6 +42,12 @@ public static class DependencyInjection
         }
         else
         {
+            services.AddOptions<WelcomeMailOptions>().Bind(configuration.GetSection("WelcomeMail"));
+            services.AddScoped<IActivationRecipientReader, OracleActivationRecipientReader>();
+            services.AddScoped<ITokenRegistration, OracleTokenRegistration>();
+            services.AddScoped<WelcomeMailer>();
+            services.AddScoped<IWelcomeMail>(sp => sp.GetRequiredService<WelcomeMailer>());
+            services.AddScoped<IEmailPreview>(sp => sp.GetRequiredService<WelcomeMailer>());
             services.AddScoped<IAuthorizationLogRepository, OracleAuthorizationLogRepository>();
             services.AddScoped<IAuthorizationLogFunctionRepository, OracleAuthorizationLogFunctionRepository>();
             services.AddScoped<IAuthorizationLogAuthorizationRepository, OracleAuthorizationLogAuthorizationRepository>();

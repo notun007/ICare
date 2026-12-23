@@ -10,12 +10,12 @@ public sealed class OracleAuthorizationLogAuthorizationRepository(IOracleProcedu
     public Task<AuthorizationLogAuthorizationOutcome> AuthorizeAsync(
         AuthorizationLogAuthorizationCommand command, CancellationToken cancellationToken) => command.FunctionId switch
         {
-            "0633011" => AuthorizeAndGrantAsync(command, cancellationToken),
+            "0633011" => AuthorizeAndVerifyAsync(command, cancellationToken),
             "0633010" => GrantAsync(command, cancellationToken),
             _ => throw new InvalidOperationException("The authorization function is not supported.")
         };
 
-    private async Task<AuthorizationLogAuthorizationOutcome> GrantAsync(
+    public async Task<AuthorizationLogAuthorizationOutcome> GrantAsync(
         AuthorizationLogAuthorizationCommand command, CancellationToken cancellationToken)
     {
         var grant = command.FunctionId == "0633011"
@@ -40,7 +40,7 @@ public sealed class OracleAuthorizationLogAuthorizationRepository(IOracleProcedu
         }
     }
 
-    private async Task<AuthorizationLogAuthorizationOutcome> AuthorizeAndGrantAsync(
+    private async Task<AuthorizationLogAuthorizationOutcome> AuthorizeAndVerifyAsync(
         AuthorizationLogAuthorizationCommand command, CancellationToken cancellationToken)
     {
         AuthorizationLogAuthorizationOutcome? decision = null;
@@ -60,12 +60,7 @@ public sealed class OracleAuthorizationLogAuthorizationRepository(IOracleProcedu
                 return new(command.QueueId, false, "No confirmed primary authorization. Role grant skipped.", decision.ErrorCode);
 
             cancellationToken.ThrowIfCancellationRequested();
-            var grant = await GrantAsync(command, cancellationToken);
-            return grant with
-            {
-                ErrorCode = decision.ErrorCode,
-                Message = grant.Success ? grant.Message : "Profile authorized. " + grant.Message
-            };
+            return decision with { Success = true, Message = "Profile authorization verified." };
         }
         catch (DataAccessException exception)
         {
